@@ -27,7 +27,8 @@ use crate::ui::chrome::{
     accent_ghost_button_enabled, achievement_badge, achievement_toggle_chip,
     cal_day_cell_for_layout, cal_month_grid_content_height, calendar_card_frame,
     calendar_column_width, calendar_outer_frame, card_frame, category_pill, dashed_add_bar_button,
-    detail_column_frame, ghost_button_compact, ghost_icon_button, horizontal_divider, modal_header,
+    chrome_bar_icon_button, chrome_bar_text_button, detail_column_frame, ghost_button_compact,
+    ghost_icon_button, horizontal_divider, modal_header,
     modal_window_frame, paint_brand_hero_banner, paint_modal_backdrop, paint_week_column_cell,
     preset_button, primary_button, primary_button_compact, primary_button_enabled,
     scrubber_icon_button, scrubber_today_button, secondary_button, settings_tab_button,
@@ -482,16 +483,6 @@ impl WeeklyTrackerApp {
         self.form_description.clear();
         self.form_category = "development".into();
         self.form_achievement = false;
-    }
-
-    /// Jumps the calendar to the current month, pins today's date so pointer movement across the
-    /// calendar grid cannot shift selection on the way to the form, and opens the Add Work Item
-    /// form anchored on `today_local()`.
-    fn log_today(&mut self) {
-        let today = today_local();
-        self.month_offset = 0;
-        self.pinned_date = Some(today);
-        self.open_add_form(today);
     }
 
     fn open_edit_form(&mut self, item: &WorkItem) {
@@ -1166,28 +1157,20 @@ impl WeeklyTrackerApp {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.x = SPACE_SM;
 
-                    Frame::new()
-                        .fill(palette.surface_muted)
-                        .stroke(Stroke::new(1.0, palette.border))
-                        .corner_radius(CornerRadius::same(8))
-                        .inner_margin(Margin::same(2))
-                        .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            if scrubber_icon_button(ui, palette, CARET_LEFT, "Previous month")
-                                .clicked()
-                            {
-                                self.month_offset -= 1;
-                            }
-                            if scrubber_today_button(ui, palette, at_current_month).clicked() {
-                                self.month_offset = 0;
-                                self.pinned_date = None;
-                            }
-                            if scrubber_icon_button(ui, palette, CARET_RIGHT, "Next month")
-                                .clicked()
-                            {
-                                self.month_offset += 1;
-                            }
-                        });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        if scrubber_icon_button(ui, palette, CARET_LEFT, "Previous month").clicked()
+                        {
+                            self.month_offset -= 1;
+                        }
+                        if scrubber_today_button(ui, palette, at_current_month).clicked() {
+                            self.month_offset = 0;
+                            self.pinned_date = None;
+                        }
+                        if scrubber_icon_button(ui, palette, CARET_RIGHT, "Next month").clicked() {
+                            self.month_offset += 1;
+                        }
+                    });
 
                     ui.add_space(SPACE_XS);
                     ui.label(
@@ -1205,7 +1188,7 @@ impl WeeklyTrackerApp {
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = SPACE_SM;
-                        if ghost_icon_button(ui, palette, X, 14.0, "Close").clicked() {
+                        if chrome_bar_icon_button(ui, palette, X, 14.0, "Close").clicked() {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                         let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
@@ -1214,15 +1197,15 @@ impl WeeklyTrackerApp {
                         } else {
                             (SQUARE, "Maximize")
                         };
-                        if ghost_icon_button(ui, palette, zoom_icon, 14.0, zoom_tip).clicked() {
+                        if chrome_bar_icon_button(ui, palette, zoom_icon, 14.0, zoom_tip).clicked() {
                             ui.ctx()
                                 .send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                         }
-                        if ghost_icon_button(ui, palette, MINUS, 14.0, "Minimize").clicked() {
+                        if chrome_bar_icon_button(ui, palette, MINUS, 14.0, "Minimize").clicked() {
                             ui.ctx()
                                 .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                         }
-                        if secondary_button(
+                        if chrome_bar_text_button(
                             ui,
                             palette,
                             icon_label(EXPORT, "Export", 13.0, palette.text),
@@ -1233,7 +1216,7 @@ impl WeeklyTrackerApp {
                             self.show_export = true;
                         }
 
-                        if secondary_button(
+                        if chrome_bar_text_button(
                             ui,
                             palette,
                             icon_label(UPLOAD_SIMPLE, "Import", 13.0, palette.text),
@@ -1244,7 +1227,7 @@ impl WeeklyTrackerApp {
                             self.open_import_modal();
                         }
 
-                        if ghost_icon_button(ui, palette, GEAR, 16.5, "Settings").clicked() {
+                        if chrome_bar_icon_button(ui, palette, GEAR, 16.5, "Settings").clicked() {
                             self.show_settings = true;
                         }
 
@@ -1271,8 +1254,7 @@ impl WeeklyTrackerApp {
     }
 
     /// Renders the brand-themed Hero Banner (`Work Tracker — Track your work. Celebrate your wins.`)
-    /// with live ISO-week, viewed-month, and achievement telemetry pills plus the `+ Log Today`
-    /// one-click CTA.
+    /// with live ISO-week, viewed-month, and achievement telemetry pills.
     fn brand_hero(&mut self, ui: &mut egui::Ui, palette: Palette, compact_height: bool) {
         let today = today_local();
         let grid = get_month_grid(self.month_offset);
@@ -1300,7 +1282,7 @@ impl WeeklyTrackerApp {
             ),
         };
 
-        if paint_brand_hero_banner(
+        paint_brand_hero_banner(
             ui,
             palette,
             self.theme,
@@ -1314,9 +1296,7 @@ impl WeeklyTrackerApp {
                 month_achievements: metrics.month_achievements,
             },
             compact_height,
-        ) {
-            self.log_today();
-        }
+        );
     }
 
     /// Renders the left-hand architectural month calendar card inside `card_max_h` vertical space.
@@ -3377,29 +3357,25 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let left = ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = SPACE_SM;
-                    Frame::new()
-                        .fill(p.surface_muted)
-                        .stroke(Stroke::new(1.0, p.border))
-                        .corner_radius(CornerRadius::same(8))
-                        .inner_margin(Margin::same(2))
-                        .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            let _ = scrubber_icon_button(ui, p, CARET_LEFT, "Previous month");
-                            let _ = scrubber_today_button(ui, p, true);
-                            let _ = scrubber_icon_button(ui, p, CARET_RIGHT, "Next month");
-                        });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        let _ = scrubber_icon_button(ui, p, CARET_LEFT, "Previous month");
+                        let _ = scrubber_today_button(ui, p, true);
+                        let _ = scrubber_icon_button(ui, p, CARET_RIGHT, "Next month");
+                    });
                     ui.add_space(SPACE_XS);
                     ui.label(rich_bold("September 2026", 15.5).color(p.text));
                     status_pill(ui, p.surface_muted, p.border, p.text_muted, "W47");
                 });
                 let right = ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = SPACE_SM;
-                    let _ = ghost_icon_button(ui, p, X, 14.0, "Close");
-                    let _ = ghost_icon_button(ui, p, SQUARE, 14.0, "Maximize");
-                    let _ = ghost_icon_button(ui, p, MINUS, 14.0, "Minimize");
-                    let _ = secondary_button(ui, p, icon_label(EXPORT, "Export", 13.0, p.text));
-                    let _ = secondary_button(ui, p, icon_label(UPLOAD_SIMPLE, "Import", 13.0, p.text));
-                    let _ = ghost_icon_button(ui, p, GEAR, 16.5, "Settings");
+                    let _ = chrome_bar_icon_button(ui, p, X, 14.0, "Close");
+                    let _ = chrome_bar_icon_button(ui, p, SQUARE, 14.0, "Maximize");
+                    let _ = chrome_bar_icon_button(ui, p, MINUS, 14.0, "Minimize");
+                    let _ = chrome_bar_text_button(ui, p, icon_label(EXPORT, "Export", 13.0, p.text));
+                    let _ =
+                        chrome_bar_text_button(ui, p, icon_label(UPLOAD_SIMPLE, "Import", 13.0, p.text));
+                    let _ = chrome_bar_icon_button(ui, p, GEAR, 16.5, "Settings");
                     vertical_divider(ui, 18.0, p.divider);
                     let _ = theme_swatch_button(ui, p, ThemeId::Forest);
                 });
@@ -3516,8 +3492,8 @@ mod tests {
     }
 
     /// Exercises every major UI view (splash, toolbar, brand hero banner in both standard and
-    /// compact viewport heights, calendar, empty & populated day detail, `+ Log Today` action,
-    /// item form, export modal, settings tabs, and copy modal) across all six themes inside a
+    /// compact viewport heights, calendar, empty & populated day detail, item form, export modal,
+    /// settings tabs, and copy modal) across all six themes inside a
     /// headless `egui::Context` without touching disk storage.
     #[test]
     fn headless_views_hero_and_modals_render_cleanly_across_all_themes() {
@@ -3569,7 +3545,7 @@ mod tests {
             ..Default::default()
         };
 
-        // 1. Splash overlay frame + `+ Log Today` state transition check.
+        // 1. Splash overlay dismisses cleanly before the main workspace renders.
         apply_visuals(&ctx, app.theme);
         let _ = ctx.run(
             raw_input_sized(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT),
@@ -3580,12 +3556,6 @@ mod tests {
         );
         app.dismiss_splash(&ctx);
         assert!(!app.splash_active);
-
-        app.log_today();
-        assert_eq!(app.month_offset, 0);
-        assert_eq!(app.pinned_date, Some(today));
-        assert!(matches!(app.form_mode, Some(FormMode::Add)));
-        app.cancel_form();
 
         // 2. Empty & populated Brand Hero + toolbar + calendar + day detail across all 6 themes
         // at the launch size and at a 960×600 compact-height viewport.

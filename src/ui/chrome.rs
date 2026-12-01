@@ -16,7 +16,7 @@ use epaint::Shadow;
 
 use crate::theme::{category_style, Palette, ThemeId};
 use crate::ui::icons::{
-    font_bold, icon_label_bold, rich_bold, CARET_DOWN, CHECK, PLUS, STAR, X,
+    font_bold, rich_bold, CARET_DOWN, CHECK, STAR, X,
 };
 
 /// Spacing scale in logical pixels (4px base grid).
@@ -155,6 +155,17 @@ pub fn chrome_bar_fill(palette: Palette) -> Color32 {
         blend(tint.g(), palette.surface.g()),
         blend(tint.b(), palette.surface.b()),
     )
+}
+
+/// Hover/active wash for controls on [`chrome_bar_fill`].
+///
+/// Idle controls stay [`Color32::TRANSPARENT`] so the bar tint shows through unchanged; this blend
+/// nudges the opaque [`chrome_bar_fill`] toward `accent_soft_border` only while hovered or pressed,
+/// giving pointer feedback without painting a separate `surface` card on the title bar.
+pub fn chrome_bar_button_hover(palette: Palette, active: bool) -> Color32 {
+    let bar = chrome_bar_fill(palette);
+    let t = if active { 0.26 } else { 0.16 };
+    lerp_color32(bar, palette.accent_soft_border, t)
 }
 
 /// Colored title-bar shell (`chrome_bar_fill`, zero outer margin).
@@ -604,6 +615,65 @@ pub fn primary_button_compact(
 
 /// Tactile secondary outline button (`Export`, `Cancel`, `Close`, GitHub links) with elevated
 /// `palette.surface` fill, `1px` hairline border, and subtle `1px` light-mode shadow.
+/// Borderless text+icon control for the frameless title bar (`Import`, `Export`).
+///
+/// Matches [`chrome_bar_fill`] at rest and uses [`chrome_bar_button_hover`] on interaction so the
+/// bar reads as one continuous tint rather than a row of elevated cards.
+pub fn chrome_bar_text_button(ui: &mut Ui, palette: Palette, label: impl Into<WidgetText>) -> Response {
+    let rich = rich_from_widget_text(label.into()).size(13.0);
+    custom_button(
+        ui,
+        rich,
+        CustomButtonStyle {
+            idle_bg: Color32::TRANSPARENT,
+            hover_bg: chrome_bar_button_hover(palette, false),
+            active_bg: chrome_bar_button_hover(palette, true),
+            fg_idle: palette.text,
+            fg_hover: palette.text,
+            stroke_idle: Stroke::NONE,
+            stroke_hover: Stroke::NONE,
+            shadow: None,
+            top_bevel: false,
+            padding: BTN_PADDING,
+            min_size: BTN_MIN_SIZE,
+            radius: BTN_RADIUS_PX,
+        },
+        true,
+    )
+}
+
+/// Square icon control for the frameless title bar (window chrome, Settings).
+pub fn chrome_bar_icon_button(
+    ui: &mut Ui,
+    palette: Palette,
+    icon: &str,
+    icon_size: f32,
+    tooltip: &str,
+) -> Response {
+    custom_button(
+        ui,
+        RichText::new(icon).size(icon_size),
+        CustomButtonStyle {
+            idle_bg: Color32::TRANSPARENT,
+            hover_bg: chrome_bar_button_hover(palette, false),
+            active_bg: chrome_bar_button_hover(palette, true),
+            fg_idle: palette.text_muted,
+            fg_hover: palette.text,
+            stroke_idle: Stroke::NONE,
+            stroke_hover: Stroke::NONE,
+            shadow: None,
+            top_bevel: false,
+            padding: Vec2::ZERO,
+            min_size: Vec2::splat(32.0),
+            radius: BTN_RADIUS_PX,
+        },
+        true,
+    )
+    .on_hover_text(tooltip)
+}
+
+/// Tactile secondary outline button (`Export`, `Cancel`, `Close`, GitHub links) with elevated
+/// `palette.surface` fill, `1px` hairline border, and subtle `1px` light-mode shadow.
 pub fn secondary_button(ui: &mut Ui, palette: Palette, label: impl Into<WidgetText>) -> Response {
     let rich = rich_from_widget_text(label.into()).size(13.0);
     custom_button(
@@ -747,12 +817,12 @@ pub fn scrubber_icon_button(
         RichText::new(icon).size(14.5),
         CustomButtonStyle {
             idle_bg: Color32::TRANSPARENT,
-            hover_bg: palette.surface,
-            active_bg: palette.surface_hover,
+            hover_bg: chrome_bar_button_hover(palette, false),
+            active_bg: chrome_bar_button_hover(palette, true),
             fg_idle: palette.text_muted,
             fg_hover: palette.text,
             stroke_idle: Stroke::NONE,
-            stroke_hover: Stroke::new(1.0, palette.border),
+            stroke_hover: Stroke::NONE,
             shadow: None,
             top_bevel: false,
             padding: Vec2::ZERO,
@@ -782,25 +852,17 @@ pub fn scrubber_today_button(
         ui,
         label,
         CustomButtonStyle {
-            idle_bg: if at_current_month {
-                Color32::TRANSPARENT
-            } else {
-                palette.surface
-            },
-            hover_bg: palette.surface,
-            active_bg: palette.surface_hover,
+            idle_bg: Color32::TRANSPARENT,
+            hover_bg: chrome_bar_button_hover(palette, false),
+            active_bg: chrome_bar_button_hover(palette, true),
             fg_idle: if at_current_month {
                 palette.text
             } else {
                 palette.accent_soft_fg
             },
             fg_hover: palette.primary,
-            stroke_idle: if at_current_month {
-                Stroke::NONE
-            } else {
-                Stroke::new(1.0, palette.border)
-            },
-            stroke_hover: Stroke::new(1.0, palette.border),
+            stroke_idle: Stroke::NONE,
+            stroke_hover: Stroke::NONE,
             shadow: None,
             top_bevel: false,
             padding: Vec2::new(10.0, 4.0),
@@ -814,6 +876,9 @@ pub fn scrubber_today_button(
 
 /// Top-bar Theme dropdown trigger displaying a dual-tone swatch dot (`hero_bg_end` ring +
 /// `primary` core) alongside the active theme label (`"Theme · <Label>"`) and down-caret.
+///
+/// Idle state is fully transparent on [`chrome_bar_fill`]; hover/press use [`chrome_bar_button_hover`]
+/// without an outline card.
 pub fn theme_swatch_button(ui: &mut Ui, palette: Palette, theme: ThemeId) -> Response {
     let caption = format!("Theme · {}  {CARET_DOWN}", theme.label());
     let galley = WidgetText::RichText(RichText::new(caption).size(12.5)).into_galley(
@@ -837,21 +902,10 @@ pub fn theme_swatch_button(ui: &mut Ui, palette: Palette, theme: ThemeId) -> Res
 
     if ui.is_rect_visible(rect) {
         let corner = CornerRadius::same(BTN_RADIUS_PX);
-        let bg = if active {
-            palette.surface_hover
-        } else if hovered {
-            palette.surface_muted
-        } else {
-            palette.surface
-        };
-        let border = if hovered || active {
-            palette.border_strong
-        } else {
-            palette.border
-        };
-        ui.painter().rect_filled(rect, corner, bg);
-        ui.painter()
-            .rect_stroke(rect, corner, Stroke::new(1.0, border), StrokeKind::Inside);
+        if hovered || active {
+            let bg = chrome_bar_button_hover(palette, active);
+            ui.painter().rect_filled(rect, corner, bg);
+        }
 
         let dot_center = Pos2::new(rect.left() + pad.x + 5.0, rect.center().y);
         ui.painter()
@@ -1658,43 +1712,6 @@ fn paint_hero_brand_emblem(painter: &Painter, rect: Rect, palette: Palette) {
     painter.circle_filled(c, 1.8, palette.hero_gold);
 }
 
-/// High-contrast solid ivory CTA button (`+ Log Today`) anchored on the right of the Hero Banner.
-fn hero_cta_button(ui: &mut Ui, palette: Palette, compact_height: bool) -> Response {
-    let font_sz = if compact_height { 12.0 } else { 12.5 };
-    let min_h = if compact_height { 32.0 } else { 36.0 };
-    let pad = if compact_height {
-        Vec2::new(11.0, 5.0)
-    } else {
-        Vec2::new(13.0, 7.0)
-    };
-    let label = icon_label_bold(PLUS, "Log Today", font_sz, palette.hero_bg_start);
-    custom_button(
-        ui,
-        label,
-        CustomButtonStyle {
-            idle_bg: palette.hero_fg,
-            hover_bg: Color32::WHITE,
-            active_bg: Color32::from_rgb(226, 232, 240),
-            fg_idle: palette.hero_bg_start,
-            fg_hover: palette.hero_bg_start,
-            stroke_idle: Stroke::NONE,
-            stroke_hover: Stroke::NONE,
-            shadow: Some(Shadow {
-                offset: [0, 2],
-                blur: 6,
-                spread: 0,
-                color: Color32::from_black_alpha(48),
-            }),
-            top_bevel: false,
-            padding: pad,
-            min_size: Vec2::new(0.0, min_h),
-            radius: 8,
-        },
-        true,
-    )
-    .on_hover_text("Jump to today and open the Add Work Item form")
-}
-
 /// Translucent frosted-glass telemetry pill on the right side of [`paint_brand_hero_banner`].
 fn paint_hero_stat_pill(
     ui: &mut Ui,
@@ -1791,8 +1808,7 @@ fn paint_hero_stat_pill(
     let _ = response.on_hover_text(tooltip);
 }
 
-/// Renders the full-width Brand Hero Card at the top of the workspace and returns `true` when
-/// the user clicks the `+ Log Today` quick-action button.
+/// Renders the full-width Brand Hero Card at the top of the workspace.
 ///
 /// Responsibility & invariants:
 /// 1. Allocates a deterministic fixed height ([`HERO_HEIGHT`] `86px`, or [`HERO_COMPACT_HEIGHT`]
@@ -1801,16 +1817,16 @@ fn paint_hero_stat_pill(
 /// 2. Paints the shadow, smooth monochromatic tonal mesh (`hero_bg_start -> hero_bg_end`),
 ///    clipped horology dial watermark, and `1px` specular glass border *before* laying out child
 ///    controls so z-ordering is exact in a single pass.
-/// 3. Measures the laid-out left edge of the right-hand telemetry pills + `+ Log Today` CTA first
-///    and clips the left-hand brand story strictly to `right_controls_left - gap`, guaranteeing
-///    zero text collision even down to [`MIN_WINDOW_WIDTH`].
+/// 3. Measures the laid-out left edge of the right-hand telemetry pills first and clips the
+///    left-hand brand story strictly to `right_controls_left - gap`, guaranteeing zero text
+///    collision even down to [`MIN_WINDOW_WIDTH`].
 pub fn paint_brand_hero_banner(
     ui: &mut Ui,
     palette: Palette,
     theme: ThemeId,
     content: HeroContent<'_>,
     compact_height: bool,
-) -> bool {
+) {
     let width = ui.available_width().max(320.0);
     let height = if compact_height {
         HERO_COMPACT_HEIGHT
@@ -1863,7 +1879,6 @@ pub fn paint_brand_hero_banner(
 
     let pad_x = if narrow_width { 14.0 } else { 20.0 };
     let inner_rect = hero_rect.shrink2(Vec2::new(pad_x, 0.0));
-    let mut log_today_clicked = false;
     let right_controls_left = {
         // Spawn an overlaid child `Ui` inside the already-allocated `hero_rect` rather than
         // `scope_builder` so parent `ui.cursor()` advances strictly once by `height`.
@@ -1873,10 +1888,6 @@ pub fn paint_brand_hero_banner(
                 .layout(Layout::right_to_left(Align::Center)),
         );
         right_ui.spacing_mut().item_spacing.x = if narrow_width { 6.0 } else { 8.0 };
-        if hero_cta_button(&mut right_ui, palette, compact_height).clicked() {
-            log_today_clicked = true;
-        }
-        right_ui.add_space(if narrow_width { 2.0 } else { 4.0 });
 
         let ach_caption = if narrow_width { "Wins" } else { "Achievements" };
         paint_hero_stat_pill(
@@ -2013,8 +2024,6 @@ pub fn paint_brand_hero_banner(
             ));
         }
     }
-
-    log_today_clicked
 }
 
 #[cfg(test)]
@@ -2130,7 +2139,7 @@ mod tests {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         let before_y = ui.cursor().top();
-                        let clicked = paint_brand_hero_banner(
+                        paint_brand_hero_banner(
                             ui,
                             p,
                             theme,
@@ -2145,7 +2154,6 @@ mod tests {
                             },
                             compact,
                         );
-                        assert!(!clicked);
                         let used_h = ui.cursor().top() - before_y;
                         assert!(
                             (used_h - expected_h).abs() <= 0.01,
